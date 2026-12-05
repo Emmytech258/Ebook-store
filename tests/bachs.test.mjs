@@ -197,7 +197,7 @@ test('Bachs secrets stay encrypted and private; unsafe hosted checkout links are
 });
 test('Live Bachs payments use the live API and add each purchased book once',async()=>{
   const change=await api('admin/password',{method:'POST',auth:true,data:{current_password:'only-for-test-initial-password',new_password:'test-live-portal-password',username:'owner'}});assert.equal(change.response.status,200);await login('test-live-portal-password');
-  await configure({mode:'live'});const o=await order('XOF','BJ');assert.equal(o.response.status,200);assert.equal(starts.at(-1).mode,'live');assert.equal(o.data.mode,'live');assert.equal(new URL(o.data.checkout_url).hostname,'checkout.bachs.io');complete(o);
+  await configure({mode:'live'});const o=await order('XOF','BJ');assert.equal(o.response.status,200);assert.equal(starts.at(-1).mode,'live');assert.equal(starts.at(-1).body.expires_in_minutes,120);assert.equal(o.data.mode,'live');assert.equal(new URL(o.data.checkout_url).hostname,'checkout.bachs.io');complete(o);
   await deliver(o,{id:'evt_live_once'});await deliver(o,{id:'evt_live_once'});assert.equal((await verify(o)).data.status,'paid');
   for(const b of books.slice(0,2)){const count=await db.prepare('SELECT count FROM book_purchase_counts WHERE book_id=?').bind(b.id).first();assert.equal(count.count,1);}
 });
