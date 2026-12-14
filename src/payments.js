@@ -177,24 +177,26 @@ export async function download(env,req) {
   const filename=zipped?'Books.zip':entries[0].filename;
   return new Response(body,{headers:{'Content-Type':zipped?'application/zip':'application/pdf','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(filename),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 }
-export async function reminderEmail(env,order) {
-  const s=await settings(env);if(s.reminder_enabled!=='1'||!order.checkout_url||order.reminder_sent_at||order.status!=='pending')return;
+export async function reminderEmail(env,order,stage=1) {
+  const sent=stage===2?'reminder2_sent_at':'reminder_sent_at',lock=stage===2?'reminder2_lock':'reminder_lock';
+  const s=await settings(env);if(s.reminder_enabled!=='1'||!order.checkout_url||order[sent]||order.status!=='pending'||stage===2&&!order.reminder_sent_at)return;
   order=await reconcile(env,order);
   if(order.status==='paid'){await receiptEmail(env,order);return;}
-  const claim=await env.DB.prepare("UPDATE orders SET reminder_lock=? WHERE ref=? AND status='pending' AND reminder_sent_at IS NULL AND reminder_lock<?").bind(now(),order.ref,now()-90).run();if(!claim.meta.changes)return;
+  const claim=await env.DB.prepare("UPDATE orders SET "+lock+"=? WHERE ref=? AND status='pending' AND "+sent+" IS NULL AND "+lock+"<?").bind(now(),order.ref,now()-90).run();if(!claim.meta.changes)return;
   try{
     const key=await decrypt(env,order.key_enc),page=originFor(env,s)+'/books/download/?ref='+encodeURIComponent(order.ref)+'&k='+encodeURIComponent(key);
     const titles=JSON.parse(order.items).map(i=>'<li>'+escapeHtml(i.title)+'</li>').join('');
-    await mail(env,s,order.email,'Your selected books are still in your cart',shell('<p>Hello '+escapeHtml(order.name)+',</p><p>You started checkout for:</p><ul>'+titles+'</ul><p>If you still want these books, <a href="'+escapeHtml(page)+'">continue your order here</a>.</p><p>If you have already paid, you can ignore this message. If you need help, reply to this email and include your reference: '+escapeHtml(order.ref)+'.</p>'),'reminder/'+order.ref);
-    await env.DB.prepare('UPDATE orders SET reminder_sent_at=?,reminder_lock=0,mail_error=NULL WHERE ref=?').bind(now(),order.ref).run();
-  }catch{await env.DB.prepare('UPDATE orders SET reminder_lock=0,mail_error=? WHERE ref=?').bind('Checkout reminder needs another attempt.',order.ref).run();}
+    const intro=stage===2?'<p>Your order is still open, but it will close soon. You started checkout for:</p>':'<p>You started checkout for:</p>';
+    await mail(env,s,order.email,stage===2?'Your books are still waiting for you':'Your selected books are still in your cart',shell('<p>Hello '+escapeHtml(order.name)+',</p>'+intro+'<ul>'+titles+'</ul><p>If you still want these books, <a href="'+escapeHtml(page)+'">continue your order here</a>.</p><p>If you have already paid, you can ignore this message. If you need help, reply to this email and include your reference: '+escapeHtml(order.ref)+'.</p>'),(stage===2?'reminder2/':'reminder/')+order.ref);
+    await env.DB.prepare('UPDATE orders SET '+sent+'=?,'+lock+'=0,mail_error=NULL WHERE ref=?').bind(now(),order.ref).run();
+  }catch{await env.DB.prepare('UPDATE orders SET '+lock+'=0,mail_error=? WHERE ref=?').bind('Checkout reminder needs another attempt.',order.ref).run();}
 }
 export async function scheduled(env) {
   await rates(env);
   const {results:receipts}=await env.DB.prepare("SELECT * FROM orders WHERE status='paid' AND email_sent_at IS NULL AND paid_at>? LIMIT 10").bind(now()-2592000).all();
   for(const order of receipts)await receiptEmail(env,order);
-  const {results:pending}=await env.DB.prepare("SELECT * FROM orders WHERE status IN ('pending','failed','underpaid','review','expired','cancelled') AND (checkout_url IS NOT NULL OR provider_session IS NOT NULL) AND created_at>? AND (last_check_at IS NULL OR last_check_at<? OR (status='pending' AND reminder_sent_at IS NULL AND created_at<? AND last_check_at<?)) ORDER BY COALESCE(last_check_at,0),created_at LIMIT 10").bind(now()-2592000,now()-600,now()-900,now()-60).all();
-  for(let order of pending){try{order=await reconcile(env,order);if(order.status==='paid')await receiptEmail(env,order);else if(order.created_at<=now()-900&&order.created_at>now()-172800)await reminderEmail(env,order);}catch{}}
+  const {results:pending}=await env.DB.prepare("SELECT * FROM orders WHERE status IN ('pending','failed','underpaid','review','expired','cancelled') AND (checkout_url IS NOT NULL OR provider_session IS NOT NULL) AND created_at>? AND (last_check_at IS NULL OR last_check_at<? OR (status='pending' AND reminder_sent_at IS NULL AND created_at<? AND last_check_at<?) OR (status='pending' AND reminder_sent_at IS NOT NULL AND reminder2_sent_at IS NULL AND created_at<? AND last_check_at<?)) ORDER BY COALESCE(last_check_at,0),created_at LIMIT 10").bind(now()-2592000,now()-600,now()-900,now()-60,now()-3600,now()-60).all();
+  for(let order of pending){try{order=await reconcile(env,order);if(order.status==='paid')await receiptEmail(env,order);else if(order.created_at>now()-172800){if(order.created_at<=now()-900)await reminderEmail(env,order);if(order.created_at<=now()-3600)await reminderEmail(env,order,2);}}catch{}}
   await flushMeta(env);
   await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE expires_at<?').bind(now()),env.DB.prepare('DELETE FROM limits WHERE expires_at<?').bind(now())]);
 }
