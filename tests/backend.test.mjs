@@ -290,7 +290,7 @@ test('Author payment checks explain pending results without releasing mismatched
  assert.equal((await verify(order)).data.books,undefined);
  transactions.set(String(tx.id),{...tx,amount:order.payment.amount,customer:{email:'provider-billing@example.com'}});
  const confirmed=await check();assert.equal(confirmed.data.status,'paid');assert.equal(confirmed.data.email_accepted,true);assert.equal(confirmed.data.confirmation.code,'paid');
- const mail=emails.find(m=>m.idempotency==='receipt/'+order.ref);assert.deepEqual(mail.body.to,['buyer@example.com']);assert.equal(mail.body.html.includes('provider-billing@example.com'),false);
+ const mail=emails.find(m=>m.idempotency==='receipt/'+order.ref);assert.deepEqual(mail.body.to,['buyer@example.com']);assert.equal(mail.body.html.includes('provider-billing@example.com'),false);assert.ok(mail.body.html.includes('How to open your book')&&mail.body.html.includes('The title is a link'));assert.ok(mail.body.html.includes('(PDF)</a>')&&mail.body.html.includes('Open your private download page'));
  const body=JSON.stringify(confirmed.data);assert.equal(body.includes(order.key),false);assert.equal(body.includes('key_enc'),false);assert.equal(body.includes('customer'),false);
  const result=await verify(order);const url=new URL(result.data.books[0].download_url),file=await call(url.pathname+url.search);assert.equal(file.status,200);assert.match(await file.text(),/^%PDF-/);
 });
