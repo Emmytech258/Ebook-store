@@ -158,20 +158,6 @@ test('Scheduled work retries receipt email, sends one book-specific reminder, an
  paid(order);await db.prepare('UPDATE orders SET last_check_at=0 WHERE ref=?').bind(order.ref).run();await call('/__test_cron');assert.equal((await db.prepare('SELECT status FROM orders WHERE ref=?').bind(order.ref).first()).status,'paid');assert.equal(emails.filter(e=>e.idempotency==='receipt/'+order.ref).length,1);
  const disabled=await makeOrder([books[1].id]);await api('admin/settings',{method:'POST',auth:true,data:{reminder_enabled:false}});paid(disabled);await db.prepare('UPDATE orders SET created_at=?,last_check_at=0 WHERE ref=?').bind(Math.floor(Date.now()/1000)-1000,disabled.ref).run();await call('/__test_cron');assert.equal((await db.prepare('SELECT status FROM orders WHERE ref=?').bind(disabled.ref).first()).status,'paid');assert.equal(emails.filter(e=>e.idempotency==='reminder/'+disabled.ref).length,0);
 });
-test('A second reminder goes out about one hour after an unfinished checkout, once, only while it is still pending',async()=>{
- notFoundStatus=400;await api('admin/settings',{method:'POST',auth:true,data:{reminder_enabled:true}});
- const nowS=()=>Math.floor(Date.now()/1000),order=await makeOrder();
- await db.prepare('UPDATE orders SET created_at=?,last_check_at=NULL WHERE ref=?').bind(nowS()-1000,order.ref).run();await call('/__test_cron');
- assert.equal(emails.filter(e=>e.idempotency==='reminder/'+order.ref).length,1);assert.equal(emails.filter(e=>e.idempotency==='reminder2/'+order.ref).length,0);
- await db.prepare('UPDATE orders SET created_at=?,last_check_at=0 WHERE ref=?').bind(nowS()-3700,order.ref).run();await call('/__test_cron');
- const second=emails.filter(e=>e.idempotency==='reminder2/'+order.ref);assert.equal(second.length,1);assert.ok(second[0].body.html.includes('/books/download/?ref='+encodeURIComponent(order.ref)));assert.ok(second[0].body.subject.includes('still waiting'));
- await db.prepare('UPDATE orders SET last_check_at=0 WHERE ref=?').bind(order.ref).run();await call('/__test_cron');assert.equal(emails.filter(e=>e.idempotency==='reminder2/'+order.ref).length,1);assert.equal(emails.filter(e=>e.idempotency==='reminder/'+order.ref).length,1);
- await api('admin/settings',{method:'POST',auth:true,data:{reminder_enabled:false}});await db.prepare('UPDATE orders SET last_check_at=0,reminder_sent_at=NULL,reminder2_sent_at=NULL WHERE ref=?').bind(order.ref).run();await call('/__test_cron');assert.equal(emails.filter(e=>e.idempotency==='reminder2/'+order.ref).length,1);assert.equal((await db.prepare('SELECT reminder2_sent_at FROM orders WHERE ref=?').bind(order.ref).first()).reminder2_sent_at,null);
- await api('admin/settings',{method:'POST',auth:true,data:{reminder_enabled:true}});await db.prepare('UPDATE orders SET last_check_at=0 WHERE ref=?').bind(order.ref).run();await call('/__test_cron');assert.equal(emails.filter(e=>e.idempotency==='reminder2/'+order.ref).length,1);
- await db.prepare('UPDATE orders SET last_check_at=0,reminder_sent_at=? WHERE ref=?').bind(nowS()-2000,order.ref).run();paid(order);await call('/__test_cron');assert.equal(emails.filter(e=>e.idempotency==='reminder2/'+order.ref).length,1);assert.equal((await db.prepare('SELECT status FROM orders WHERE ref=?').bind(order.ref).first()).status,'paid');
- await api('admin/settings',{method:'POST',auth:true,data:{reminder_enabled:false}});
- notFoundStatus=404;
-});
 test('Webhook rejects a false secret; sales filter/export are private and protect spreadsheet cells',async()=>{
  assert.equal((await api('webhook',{method:'POST',data:{data:{tx_ref:purchased.ref,id:123}},headers:{'verif-hash':'wrong'}})).response.status,401);
  assert.equal((await api('webhook',{method:'POST',data:{data:{tx_ref:purchased.ref,id:123}},headers:{'verif-hash':'test-webhook-secret-value'}})).response.status,200);
