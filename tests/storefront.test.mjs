@@ -309,3 +309,8 @@ test('Checkout offers one optional, unticked Meta box and only a ticked box (or 
   assert.equal(data.meta_consent,expected);assert.equal(data.meta_share,undefined);assert.equal(calls.includes(true),ticked||earlierYes);
  }
 });
+
+test('checkout warns bank-transfer buyers to send the exact amount',()=>{
+  assert.match(script,/Paying by bank transfer\?<\/strong> Send the exact amount shown on the payment page, in one transfer/);
+  assert.ok(script.indexOf('bs-exact')<script.indexOf('data-pay'));
+});

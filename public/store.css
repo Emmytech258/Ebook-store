@@ -154,3 +154,4 @@ body.bs-checkout-open{overflow:hidden}
 #bs-page .bs-link-button{background:none;border:0;padding:0;color:inherit;text-decoration:underline;text-underline-offset:3px;font-size:13px}
 #bs-page .bs-reading-width ul{padding-left:21px;margin:0 0 17px;color:var(--muted);font-size:15px}
 #bs-page .bs-reading-width li{margin-bottom:8px}
+#bs-page .bs-exact{margin:0 0 14px;padding:11px 13px;border:1px solid var(--gold);border-radius:8px;background:rgba(196,147,52,.14);font-size:14px;line-height:1.5}
