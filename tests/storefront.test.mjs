@@ -314,3 +314,8 @@ test('checkout warns bank-transfer buyers to send the exact amount',()=>{
   assert.match(script,/Paying by bank transfer\?<\/strong> Send the exact amount shown on the payment page, in one transfer/);
   assert.ok(script.indexOf('bs-exact')<script.indexOf('data-pay'));
 });
+
+test('a book page link ending in buy=1 opens the name and email box by itself',()=>{
+  assert.match(script,/state\.page==='book'&&query\.get\('buy'\)==='1'&&state\.ready&&chosen\(\)&&chosen\(\)\.available!==false\)\{addToCart\(state\.book,false\);openCheckout\(\);\}/);
+  assert.ok(script.indexOf("query.get('buy')")>script.indexOf("request('catalog')"));
+});
